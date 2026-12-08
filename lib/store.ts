@@ -1,3 +1,4 @@
+import type { Filter, WithId } from "mongodb";
 import type { Claim, FoundItem, LostItem, Notification } from "./types";
 import { db } from "./mongo.ts";
 
@@ -36,7 +37,7 @@ export const isFound = (v: unknown): v is FoundItem =>
   isObj(v) && (v as { kind?: unknown }).kind === "found" && typeof (v as { id?: unknown }).id === "string";
 
 /** Drop the driver-added _id before returning documents to callers. */
-function clean<T extends object>(doc: T & { _id?: unknown }): T {
+function clean<T extends object>(doc: WithId<T>): T {
   const { _id: _omit, ...rest } = doc;
   void _omit;
   return rest as T;
@@ -73,7 +74,8 @@ async function queryCollection<T extends LostItem | FoundItem>(
   const limit = Math.min(200, Math.max(1, Math.floor(f.limit ?? 200)));
   const docs = await (await db())
     .collection<T>(name)
-    .find(and.length ? { $and: and } : {})
+    // Built from validated primitives (escaped regex, capped lengths above).
+    .find((and.length ? { $and: and } : {}) as Filter<T>)
     .limit(limit)
     .toArray();
   return docs.map(clean);
