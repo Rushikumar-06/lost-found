@@ -1,19 +1,20 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import net from "node:net";
+import { MongoClient } from "mongodb";
 import { buildQuizServer } from "../lib/quiz.ts";
 
 // End-to-end: boots the PRODUCTION build (requires `npm run build` first) with
-// an isolated DATA_DIR and drives the whole PS01 loop over HTTP:
+// an isolated MongoDB database and drives the whole PS01 loop over HTTP:
 // report lost -> report found -> auto-match -> claim -> quiz -> approve -> handover,
 // plus rejection paths. No authentication anywhere by design.
+// Requires MONGODB_URI (defaults to mongodb://127.0.0.1:27017).
 
 const ROOT = new URL("..", import.meta.url).pathname;
-if (!existsSync(join(ROOT, ".next", "BUILD_ID")) {
+if (!existsSync(join(ROOT, ".next", "BUILD_ID"))) {
   throw new Error("e2e needs a production build first: run `npm run build`, then `npm test`.");
 }
 
@@ -27,11 +28,21 @@ function freePort() {
   });
 }
 
-const DATA_DIR = mkdtempSync(join(tmpdir(), "lf-e2e-"));
+const MONGO_BASE = (process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017").trim();
+const DB = `lf_e2e_${Date.now().toString(36)}`;
+// Single-env-var rule: the run database travels in the URI path.
+function withDb(uri, name) {
+  const srv = uri.startsWith("mongodb+srv://");
+  const u = new URL(uri.replace(/^mongodb(\+srv)?:\/\//, "http://"));
+  u.pathname = `/${name}`;
+  return u.toString().replace(/^http:\/\//, srv ? "mongodb+srv://" : "mongodb://");
+}
+const MONGO = withDb(MONGO_BASE, DB);
 let server = null;
 let BASE = "";
+let mongo = null;
 
-async function waitReady(url, timeoutMs = 30000) {
+async function waitReady(url, timeoutMs = 45000) {
   const t0 = Date.now();
   for (;;) {
     try {
@@ -44,11 +55,13 @@ async function waitReady(url, timeoutMs = 30000) {
 }
 
 before(async () => {
+  mongo = new MongoClient(MONGO, { serverSelectionTimeoutMS: 10000 });
+  await mongo.connect();
   const port = await freePort();
   BASE = `http://127.0.0.1:${port}`;
   server = spawn(join(ROOT, "node_modules", ".bin", "next"), ["start", "-p", String(port)], {
     cwd: ROOT,
-    env: { ...process.env, DATA_DIR },
+    env: { ...process.env, MONGODB_URI: MONGO },
     stdio: "ignore",
   });
   await waitReady(`${BASE}/api/health`);
@@ -61,7 +74,11 @@ after(async () => {
     if (server.exitCode === null) server.kill("SIGKILL");
     server = null;
   }
-  rmSync(DATA_DIR, { recursive: true, force: true });
+  if (mongo) {
+    await mongo.db(DB).dropDatabase().catch(() => undefined);
+    await mongo.close().catch(() => undefined);
+    mongo = null;
+  }
 });
 
 async function api(method, path, body) {
@@ -162,11 +179,12 @@ test("e2e: quiz served without answers; wrong answers fail, right answers verify
   // assert the shape instead of a specific fail (robust to any shuffle).
   const wrong = await api("POST", "/api/verify", { claimId, answers: [-1, -1, -1] });
   assert.equal(wrong.status, 400); // out-of-range shape rejected, no attempt consumed
-  // Correct answers computed from server-side data (test harness reads its own DATA_DIR).
-  const store = JSON.parse(readFileSync(join(DATA_DIR, "claims.json"), "utf8"));
-  const claim = store.find((c) => c.id === claimId);
-  const lost = JSON.parse(readFileSync(join(DATA_DIR, "lost.json"), "utf8")).find((l) => l.id === lostId);
-  const found = JSON.parse(readFileSync(join(DATA_DIR, "found.json"), "utf8")).find((f) => f.id === foundId);
+  // Correct answers computed from server-side data (test harness reads the
+  // isolated e2e database directly — same machine, not an HTTP attacker).
+  const db = mongo.db(DB);
+  const claim = await db.collection("claims").findOne({ id: claimId });
+  const lost = await db.collection("lost").findOne({ id: lostId });
+  const found = await db.collection("found").findOne({ id: foundId });
   const answers = buildQuizServer(lost, found, claim.quizSeed).map((qq) => qq.answer);
   const good = await api("POST", "/api/verify", { claimId, answers });
   assert.equal(good.status, 200);

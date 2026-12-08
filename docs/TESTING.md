@@ -15,7 +15,7 @@ All suites run with zero dependencies beyond Node: `npm test`
 
 ## E2E (tests/e2e.test.mjs)
 
-Boots `next start` on an ephemeral port with an isolated temp `DATA_DIR`, then
+Boots `next start` on an ephemeral port with an isolated `lf_e2e_*` database (name travels in `MONGODB_URI`), then
 drives the whole loop: health → report lost → report found → auto-match ≥ 0.55
 with reasons → combined item endpoint (no contact leak) → claim opens pending
 (no `quizSeed` leak) → duplicate claim deduped → quiz served answer-free →

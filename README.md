@@ -6,23 +6,27 @@ prove ownership with a 3-question quiz, and track claims to handover.
 ## Run
 
 ```bash
+cp .env.example .env        # set MONGODB_URI
+docker compose up -d       # local MongoDB (or point MONGODB_URI at Atlas)
 npm install
-npm run seed   # idempotent: 6 lost + 6 found (+ empty claims/notifications)
+npm run seed   # idempotent: 6 lost + 6 found into MongoDB
 npm run dev    # http://localhost:3000
 npm run build  # production build (must pass)
 ```
 
 Other scripts: `npm run lint`, `npm run typecheck` (`tsc --noEmit`), `npm test` (unit + security + e2e — e2e needs `npm run build` first).
 
-Docs: [ARCHITECTURE](docs/ARCHITECTURE.md) · [TESTING](docs/TESTING.md) · [DECISIONS](docs/DECISIONS.md).
+Docs: [ARCHITECTURE](docs/ARCHITECTURE.md) · [API](docs/API.md) · [TESTING](docs/TESTING.md) · [DECISIONS](docs/DECISIONS.md) · [DEPLOY](docs/DEPLOY.md).
 
-No external DB or API keys. File store lives in `data/` (`*.json`,
-gitignored); override with `DATA_DIR=/tmp/xyz npm run dev`.
+All data lives in MongoDB (`lost`, `found`, `claims`, `notifications`
+collections) — nothing is read from or written to the codebase at runtime, so
+the app deploys unchanged to read-only/serverless hosts.
 
 ## Architecture
 
 - `src/types.ts`, `src/matching.ts` — models + scorer (sources of truth)
-- `lib/store.ts` — atomic file-backed JSON CRUD + per-file promise-queue lock
+- `lib/mongo.ts` — lazy singleton client + indexes (`MONGODB_URI` is the only env var; db from URI path or `lost_found`)
+- `lib/store.ts` — MongoDB CRUD (unique `id` indexes, atomic upserts, `_id` stripped)
 - `lib/seed.ts` + `lib/seed-data.json` — idempotent 12-item campus seed (picsum images; `scripts/seed.mjs` reads the same JSON)
 - `lib/agents.ts` — Scout (normalize: strip PII, canonical category/color,
   idempotency-key dedupe), Matcher (via `lib/matching.ts`)

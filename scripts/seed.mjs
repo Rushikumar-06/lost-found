@@ -1,13 +1,27 @@
 // Standalone idempotent seed (plain JS: `npm run seed` runs without a TS loader).
-// Reads the same rows as lib/seed.ts from lib/seed-data.json — edit that file.
-import { promises as fs } from "fs";
+// Inserts the rows from lib/seed-data.json into MongoDB — edit that file.
+// Requires MONGODB_URI (see .env.example). Safe to re-run: only empty
+// collections are seeded.
+import { readFile } from "node:fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
+import { MongoClient } from "mongodb";
 
-const dir = process.env.DATA_DIR ?? path.join(process.cwd(), "data");
+const uri = (process.env.MONGODB_URI ?? "").trim();
+if (!uri) {
+  console.error("MONGODB_URI is not set (e.g. mongodb://127.0.0.1:27017 or a MongoDB Atlas URI)");
+  process.exit(1);
+}
+// Database comes from the URI path, else the "lost_found" default.
+const dbName = (() => {
+  const m = /^mongodb(\+srv)?:\/\/[^/]*\/([^?]*)/.exec(uri);
+  const raw = ((m && m[2]) || "").split("/")[0].trim();
+  return raw ? decodeURIComponent(raw) : "lost_found";
+})();
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { campus: CAMPUS, lostDefs, foundDefs } = JSON.parse(
-  await fs.readFile(path.join(here, "..", "lib", "seed-data.json"), "utf8")
+  await readFile(path.join(here, "..", "lib", "seed-data.json"), "utf8")
 );
 const pic = (seed) => `https://picsum.photos/seed/${seed}/600/400`;
 // Must mirror stableAhash() in src/matching.ts: distinct valid 16-hex per id.
@@ -32,22 +46,22 @@ function mk(kind, [id, title, category, description, colors, brand, ago, loc]) {
     ? { ...base, kind, ownerId: "seed", contact: "seed@campus.edu" }
     : { ...base, kind, ownerId: "seed", custody: `${label} desk` };
 }
+
+const client = new MongoClient(uri, { serverSelectionTimeoutMS: 8000 });
+await client.connect();
+const db = client.db(dbName);
+await Promise.all([
+  db.collection("lost").createIndex({ id: 1 }, { unique: true }),
+  db.collection("found").createIndex({ id: 1 }, { unique: true }),
+  db.collection("claims").createIndex({ id: 1 }, { unique: true }),
+]);
 const seeded = [];
-for (const [name, rows] of [["lost.json", lostDefs.map((d) => mk("lost", d))], ["found.json", foundDefs.map((d) => mk("found", d))]]) {
-  const p = path.join(dir, name);
-  let needs = true;
-  try { needs = JSON.parse(await fs.readFile(p, "utf8")).length === 0; } catch { needs = true; }
-  if (needs) {
-    await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(p, JSON.stringify(rows, null, 2));
+for (const [name, rows] of [["lost", lostDefs.map((d) => mk("lost", d))], ["found", foundDefs.map((d) => mk("found", d))]]) {
+  const count = await db.collection(name).countDocuments();
+  if (count === 0) {
+    await db.collection(name).insertMany(rows);
     seeded.push(name);
   }
 }
-for (const name of ["claims.json", "notifications.json"]) {
-  try { await fs.access(path.join(dir, name)); } catch {
-    await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, name), "[]");
-    seeded.push(name);
-  }
-}
+await client.close();
 console.log(`seed: ${seeded.length ? seeded.join(", ") : "already seeded, nothing to do"}`);

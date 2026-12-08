@@ -1,0 +1,13 @@
+# Local MongoDB for development and tests. Production: use MongoDB Atlas
+# (or any managed MongoDB) and set MONGODB_URI on the host instead.
+services:
+  mongo:
+    image: mongo:8
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+volumes:
+  mongo-data:

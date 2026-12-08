@@ -1,8 +1,8 @@
 # Architecture — Lost & Found Detective
 
-Next.js 14 App Router + TypeScript (strict) + Tailwind. No database, no auth,
-no external keys: a file-backed JSON store (`data/*.json`) plus deterministic
-scoring and a 4-agent pipeline in `lib/`.
+Next.js 14 App Router + TypeScript (strict) + Tailwind. MongoDB (no auth,
+no other external keys) plus deterministic scoring and a 4-agent pipeline
+in `lib/`.
 
 ## Request flow
 
@@ -14,7 +14,7 @@ API routes (app/api/*) — validate (lib/validate.ts) → rate-limit (lib/rate.t
   │  → Scout normalize (lib/agents.ts) → store (lib/store.ts, atomic tmp+rename)
   │  → Matcher (src/matching.ts) → Notifier (lib/notify.ts, local append-only log)
   ▼
-data/*.json (gitignored; override with DATA_DIR)
+MongoDB collections `lost` / `found` / `claims` / `notifications` (env: `MONGODB_URI` only; db from URI path or `lost_found`)
 ```
 
 Pages are thin: `app/items/[id]` loads `{ item, matches }` in **one** request

@@ -1,36 +1,9 @@
-import { promises as fs } from "fs";
-import path from "path";
 import type { Claim, FoundItem, LostItem, Notification } from "./types";
+import { db } from "./mongo.ts";
 
-export function dataDir(): string {
-  return process.env.DATA_DIR ?? path.join(process.cwd(), "data");
-}
-
-const queues = new Map<string, Promise<unknown>>();
-function queued<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const prev = queues.get(key) ?? Promise.resolve();
-  const next = prev.then(fn, fn);
-  queues.set(key, next.catch(() => undefined));
-  return next;
-}
-
-async function readFile<T>(name: string, fallback: T): Promise<T> {
-  try {
-    const raw = await fs.readFile(path.join(dataDir(), name), "utf8");
-    const parsed = JSON.parse(raw) as unknown;
-    return (Array.isArray(fallback) ? (Array.isArray(parsed) ? parsed : fallback) : parsed) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-async function writeFileAtomic(name: string, value: unknown): Promise<void> {
-  const dir = dataDir();
-  await fs.mkdir(dir, { recursive: true });
-  const tmp = path.join(dir, `${name}.${process.pid}.tmp`);
-  await fs.writeFile(tmp, JSON.stringify(value, null, 2), "utf8");
-  await fs.rename(tmp, path.join(dir, name));
-}
+// MongoDB-backed store. No filesystem writes at runtime, so the app deploys
+// unchanged to read-only/serverless hosts. Duplicate ids are rejected by
+// unique indexes (atomic across instances — no in-process locking needed).
 
 export type ClaimRecord = Omit<Claim, "status" | "claimantId"> & {
   claimantId: string;
@@ -62,50 +35,69 @@ export const isLost = (v: unknown): v is LostItem =>
 export const isFound = (v: unknown): v is FoundItem =>
   isObj(v) && (v as { kind?: unknown }).kind === "found" && typeof (v as { id?: unknown }).id === "string";
 
-// Lost
-export const listLost = () => readFile<LostItem[]>("lost.json", []);
-export const listFound = () => readFile<FoundItem[]>("found.json", []);
-export const listClaims = () => readFile<ClaimRecord[]>("claims.json", []);
-export const listNotifications = () => readFile<NotificationRecord[]>("notifications.json", []);
+/** Drop the driver-added _id before returning documents to callers. */
+function clean<T extends object>(doc: T & { _id?: unknown }): T {
+  const { _id: _omit, ...rest } = doc;
+  void _omit;
+  return rest as T;
+}
 
-export function createLost(item: LostItem): Promise<LostItem> {
-  return queued("lost.json", async () => {
-    const all = await listLost();
-    if (all.some((x) => x.id === item.id)) throw new Error("duplicate id");
-    all.push(item);
-    await writeFileAtomic("lost.json", all);
+export async function listLost(): Promise<LostItem[]> {
+  const docs = await (await db()).collection<LostItem>("lost").find().toArray();
+  return docs.map(clean);
+}
+
+export async function listFound(): Promise<FoundItem[]> {
+  const docs = await (await db()).collection<FoundItem>("found").find().toArray();
+  return docs.map(clean);
+}
+
+export async function listClaims(): Promise<ClaimRecord[]> {
+  const docs = await (await db()).collection<ClaimRecord>("claims").find().toArray();
+  return docs.map(clean);
+}
+
+export async function listNotifications(): Promise<NotificationRecord[]> {
+  const docs = await (await db()).collection<NotificationRecord>("notifications").find().toArray();
+  return docs.map(clean);
+}
+
+function isDuplicateKey(e: unknown): boolean {
+  return typeof e === "object" && e !== null && (e as { code?: unknown }).code === 11000;
+}
+
+export async function createLost(item: LostItem): Promise<LostItem> {
+  try {
+    await (await db()).collection<LostItem>("lost").insertOne(item);
     return item;
-  });
+  } catch (e) {
+    if (isDuplicateKey(e)) throw new Error("duplicate id");
+    throw e;
+  }
 }
 
-export function createFound(item: FoundItem): Promise<FoundItem> {
-  return queued("found.json", async () => {
-    const all = await listFound();
-    if (all.some((x) => x.id === item.id)) throw new Error("duplicate id");
-    all.push(item);
-    await writeFileAtomic("found.json", all);
+export async function createFound(item: FoundItem): Promise<FoundItem> {
+  try {
+    await (await db()).collection<FoundItem>("found").insertOne(item);
     return item;
-  });
+  } catch (e) {
+    if (isDuplicateKey(e)) throw new Error("duplicate id");
+    throw e;
+  }
 }
 
-export function upsertClaim(claim: ClaimRecord): Promise<ClaimRecord> {
-  return queued("claims.json", async () => {
-    const all = await listClaims();
-    const i = all.findIndex((c) => c.id === claim.id);
-    if (i >= 0) all[i] = claim;
-    else all.push(claim);
-    await writeFileAtomic("claims.json", all);
-    return claim;
-  });
+export async function upsertClaim(claim: ClaimRecord): Promise<ClaimRecord> {
+  await (await db()).collection<ClaimRecord>("claims").updateOne(
+    { id: claim.id },
+    { $set: claim },
+    { upsert: true },
+  );
+  return claim;
 }
 
-export function appendNotification(n: NotificationRecord): Promise<NotificationRecord> {
-  return queued("notifications.json", async () => {
-    const all = await listNotifications();
-    all.push(n);
-    await writeFileAtomic("notifications.json", all);
-    return n;
-  });
+export async function appendNotification(n: NotificationRecord): Promise<NotificationRecord> {
+  await (await db()).collection<NotificationRecord>("notifications").insertOne(n);
+  return n;
 }
 
 export function newId(prefix: string): string {
