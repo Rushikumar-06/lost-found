@@ -16,8 +16,7 @@ connect (`lib/mongo.ts`):
 
 | Var | Required | Example |
 |---|---|---|
-| `MONGODB_URI` | yes | `mongodb+srv://user:pass@cluster/lost_found?retryWrites=true&w=majority` |
-| `SITE_URL` | no | `https://lost-and-found.example.edu` (canonical origin for OG tags; unset = relative URLs) |
+| `MONGODB_URI` | yes (only) | `mongodb+srv://user:pass@cluster/lost_found?retryWrites=true&w=majority` |
 | `GOOGLE_VISION_API_KEY` | no | unset = local matcher only |
 
 Copy `.env.example` → provider env vars (`MONGODB_URI` is the only secret).

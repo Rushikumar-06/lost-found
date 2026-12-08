@@ -7,18 +7,7 @@ import Toast from "@/components/Toast";
 const inter = Inter({ subsets: ["latin"], variable: "--font-body", display: "swap" });
 const sora = Sora({ subsets: ["latin"], variable: "--font-display", display: "swap" });
 
-function siteUrl(): URL | undefined {
-  const raw = (process.env.SITE_URL ?? "").trim().replace(/\/$/, "");
-  if (!raw) return undefined; // same-origin deploy: relative URLs everywhere, no origin needed
-  try {
-    return new URL(raw);
-  } catch {
-    return undefined; // invalid SITE_URL fails open to relative URLs, never to a broken build
-  }
-}
-
 export const metadata: Metadata = {
-  metadataBase: siteUrl(),
   title: "Lost & Found Detective",
   description: "Campus lost-and-found with AI match scoring, ownership quizzes, and claim tracking.",
   keywords: ["lost and found", "campus", "AI matching", "ownership verification"],
