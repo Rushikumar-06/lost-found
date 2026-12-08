@@ -44,6 +44,8 @@ export async function db(): Promise<Db> {
       database.collection("claims").createIndex({ id: 1 }, { unique: true }),
       database.collection("claims").createIndex({ claimant: 1, status: 1 }),
       database.collection("notifications").createIndex({ to: 1, createdAt: -1 }),
+      database.collection("lost").createIndex({ category: 1, status: 1 }),
+      database.collection("found").createIndex({ category: 1, status: 1 }),
     ]);
     indexesReadyFor = name;
   }

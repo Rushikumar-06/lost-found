@@ -34,6 +34,13 @@ npm run build
 npm start      # serves on $PORT (default 3000)
 ```
 
+Docker (standalone output):
+
+```bash
+docker build -t lost-found .
+docker run -p 3000:3000 -e MONGODB_URI='...' -e APP_ORIGIN='https://...' lost-found
+```
+
 \* Serverless (Vercel/Netlify): the lazy Mongo client is created per
 invocation and reused while the instance is warm; `serverSelectionTimeoutMS`
 is 5s so cold starts fail fast instead of hanging. No file writes occur, so

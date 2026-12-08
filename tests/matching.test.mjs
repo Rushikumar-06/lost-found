@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchItems, rankMatches, tierFor, WEIGHTS } from "../src/matching.ts";
+import { matchItems, rankMatches, tierFor, WEIGHTS } from "./matching.ts";
 
 const day = 86_400_000;
 const now = Date.now();

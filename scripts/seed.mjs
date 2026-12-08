@@ -24,7 +24,7 @@ const { campus: CAMPUS, lostDefs, foundDefs } = JSON.parse(
   await readFile(path.join(here, "..", "lib", "seed-data.json"), "utf8")
 );
 const pic = (seed) => `https://picsum.photos/seed/${seed}/600/400`;
-// Must mirror stableAhash() in src/matching.ts: distinct valid 16-hex per id.
+// Must mirror stableAhash() in lib/matching.ts: distinct valid 16-hex per id.
 const fnv32 = (s, seed) => {
   let h = seed >>> 0;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }

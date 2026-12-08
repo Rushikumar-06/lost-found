@@ -42,14 +42,49 @@ function clean<T extends object>(doc: T & { _id?: unknown }): T {
   return rest as T;
 }
 
-export async function listLost(): Promise<LostItem[]> {
-  const docs = await (await db()).collection<LostItem>("lost").find().toArray();
+export interface ListFilter {
+  q?: string;
+  category?: string;
+  status?: string;
+  where?: string;
+  /** Max docs; clamped to 1..200, default 200 (keeps payloads bounded). */
+  limit?: number;
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Shared list query: selective filters run in Mongo; callers add nothing in JS. */
+async function queryCollection<T extends LostItem | FoundItem>(
+  name: "lost" | "found",
+  f: ListFilter,
+): Promise<T[]> {
+  const and: Record<string, unknown>[] = [];
+  const text = (f.q ?? "").trim().slice(0, 200);
+  if (text) {
+    const rx = { $regex: escapeRegExp(text), $options: "i" };
+    and.push({ $or: [{ title: rx }, { description: rx }] });
+  }
+  if (f.category) and.push({ category: f.category.slice(0, 40) });
+  if (f.status) and.push({ status: f.status.slice(0, 40) });
+  const where = (f.where ?? "").trim().slice(0, 200);
+  if (where) and.push({ "location.label": { $regex: escapeRegExp(where), $options: "i" } });
+  const limit = Math.min(200, Math.max(1, Math.floor(f.limit ?? 200)));
+  const docs = await (await db())
+    .collection<T>(name)
+    .find(and.length ? { $and: and } : {})
+    .limit(limit)
+    .toArray();
   return docs.map(clean);
 }
 
-export async function listFound(): Promise<FoundItem[]> {
-  const docs = await (await db()).collection<FoundItem>("found").find().toArray();
-  return docs.map(clean);
+export async function listLost(f: ListFilter = {}): Promise<LostItem[]> {
+  return queryCollection<LostItem>("lost", f);
+}
+
+export async function listFound(f: ListFilter = {}): Promise<FoundItem[]> {
+  return queryCollection<FoundItem>("found", f);
 }
 
 export async function listClaims(): Promise<ClaimRecord[]> {
@@ -101,5 +136,7 @@ export async function appendNotification(n: NotificationRecord): Promise<Notific
 }
 
 export function newId(prefix: string): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c?.randomUUID) return `${prefix}_${c.randomUUID().replace(/-/g, "")}`;
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }

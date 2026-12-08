@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findLiveClaim, transitionClaim } from "../lib/claims.ts";
 import { buildQuiz, buildQuizServer } from "../lib/quiz.ts";
-import { imageSimilarity, locationScore, matchItems, randomAhash, stableAhash } from "../src/matching.ts";
+import { imageSimilarity, locationScore, matchItems, randomAhash, stableAhash } from "./matching.ts";
 import { normalizeReport } from "../lib/agents.ts";
 import { publicItem } from "../lib/store.ts";
 

@@ -1,5 +1,5 @@
 import type { FoundItem, LostItem } from "./types";
-import { stableAhash } from "../src/matching";
+import { stableAhash } from "./matching";
 import defs from "./seed-data.json";
 import { createFound, createLost, listFound, listLost } from "./store";
 
