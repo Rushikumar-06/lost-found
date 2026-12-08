@@ -1,0 +1,26 @@
+{
+  "campus": [
+    ["Library, Main Desk", [77.209, 28.6139]],
+    ["Science Block, Room 204", [77.21, 28.6145]],
+    ["Cafeteria, Table 12", [77.2085, 28.6135]],
+    ["Sports Complex, Locker Room", [77.211, 28.615]],
+    ["Auditorium, Row F", [77.2095, 28.6142]],
+    ["Hostel B, Lobby", [77.212, 28.616]]
+  ],
+  "lostDefs": [
+    ["l1", "Black leather wallet", "bags", "Lost black leather bifold wallet with cards", ["black", "brown"], "Fossil", 2, 0],
+    ["l2", "iPhone 13 blue case", "electronics", "Blue iPhone 13 in silicone case, cracked corner", ["blue"], "Apple", 5, 1],
+    ["l3", "Silver dorm keys", "keys", "Two silver keys on red keychain", ["silver", "red"], "", 3, 2],
+    ["l4", "Grey Nike hoodie", "clothing", "Grey Nike hoodie size M", ["grey"], "Nike", 9, 3],
+    ["l5", "Passport - navy cover", "documents", "Passport in navy cover", ["navy", "blue"], "", 1, 4],
+    ["l6", "Gold bracelet", "jewelry", "Thin gold bracelet with heart charm", ["gold"], "", 12, 5]
+  ],
+  "foundDefs": [
+    ["f1", "Black bifold wallet", "bags", "Found black leather wallet, cards inside", ["black"], "Fossil", 2, 0],
+    ["f2", "Blue iPhone", "electronics", "Blue iPhone found near cafeteria, silicone case", ["blue"], "Apple", 4, 2],
+    ["f3", "Keys with red tag", "keys", "Two keys with red keychain tag", ["silver", "red"], "", 3, 1],
+    ["f4", "Grey hoodie", "clothing", "Grey hoodie left in auditorium", ["grey"], "Nike", 8, 4],
+    ["f5", "Navy passport holder", "documents", "Navy passport holder, name inside", ["navy"], "", 1, 5],
+    ["f6", "Orange water bottle", "other", "Orange steel water bottle", ["orange"], "Milton", 6, 3]
+  ]
+}
